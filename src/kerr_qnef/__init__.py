@@ -11,14 +11,18 @@ from .mst import (
     compute_excitation_factors,
     ordinary_omega_228,
 )
+from .interpolator import abs_e_o, abs_e_zb, excitation_ratio_221_220
 from .greybody import greybody_factor, horizon_angular_velocity
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "MSTRecurrence",
     "compute_excitation_factors",
     "ordinary_omega_228",
+    "abs_e_o",
+    "abs_e_zb",
+    "excitation_ratio_221_220",
     "greybody_factor",
     "horizon_angular_velocity",
     "zb_to_oshita",

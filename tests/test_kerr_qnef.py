@@ -6,7 +6,9 @@ import mpmath as mp
 import pytest
 
 from kerr_qnef import (
+    abs_e_o,
     convert_excitation_factor,
+    excitation_ratio_221_220,
     greybody_factor,
     horizon_angular_velocity,
     ordinary_omega_228,
@@ -14,6 +16,15 @@ from kerr_qnef import (
     zb_to_oshita,
 )
 from kerr_qnef.mst import MSTRecurrence, compute_excitation_factors, richardson_derivative
+
+
+def test_interpolator_matches_stage2_mst_table() -> None:
+    e0 = abs_e_o(0.6920851868170296, n=0)
+    e1 = abs_e_o(0.6920851868170296, n=1)
+    assert math.isclose(e0, 0.13458649080999416, rel_tol=1e-6)
+    assert math.isclose(e1, 0.5463774846903768, rel_tol=1e-6)
+    r = float(excitation_ratio_221_220(0.6920851868170296, convention="O"))
+    assert math.isclose(r, e1 / e0, rel_tol=1e-6)
 
 
 def test_ordinary_n8_root_and_oshita_benchmark() -> None:

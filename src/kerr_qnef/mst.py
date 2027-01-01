@@ -130,6 +130,100 @@ class MSTRecurrence:
         """Renormalized angular momentum equation (zero at true nu)."""
         return self.beta(nu, n0) + self.alpha(nu, n0) * self.R(nu, n0, Nfrac) + self.gamma(nu, n0) * self.L(nu, n0, Nfrac)
 
+    def crosscheck(self, nu: mp.mpc, n0: int = -1, Nfrac: int = 25) -> mp.mpc:
+        """Equivalent CF identity R_{n0}(nu) * L_{n0-1}(nu) - 1 = 0."""
+        return self.R(nu, n0, Nfrac) * self.L(nu, n0 - 1, Nfrac) - 1
+
+    def fn_coeffs(self, nu: mp.mpc, nf: int = 15, Nfrac: int = 25) -> dict[int, mp.mpc]:
+        """Series coefficients f_n for n = -nf..nf with f_0 = 1."""
+        f: dict[int, mp.mpc] = {0: mp.mpc(1)}
+        for p in range(1, nf + 1):
+            f[p] = f[p - 1] * self.R(nu, p, Nfrac)
+        for p in range(1, nf + 1):
+            f[-p] = f[-(p - 1)] * self.L(nu, -p, Nfrac)
+        return f
+
+    def Knu(self, nu: mp.mpc, r: int = -1, nf: int = 15, Nfrac: int = 25, ftab: dict[int, mp.mpc] | None = None) -> mp.mpc:
+        """MST matching factor K_nu connecting horizon and infinity series."""
+        if ftab is None:
+            ftab = self.fn_coeffs(nu, nf, Nfrac)
+        e, k, t, ep, s = self.eps, self.kappa, self.tau, self.eps_p, self.s
+        sum1 = mp.mpc(0)
+        for n in range(-nf, r + 1):
+            sum1 += (
+                (-1) ** n
+                * mp.rf(nu + 1 + s - 1j * e, n)
+                / (mp.factorial(r - n) * mp.rf(r + 2 * nu + 2, n) * mp.rf(nu + 1 - s + 1j * e, n))
+                * ftab[n]
+            )
+        sum2 = mp.mpc(0)
+        for n in range(r, nf + 1):
+            sum2 += (
+                (-1) ** n
+                * mp.gamma(n + r + 2 * nu + 1)
+                * mp.gamma(n + nu + 1 + s + 1j * e)
+                * mp.gamma(n + nu + 1 + 1j * t)
+                / (
+                    mp.factorial(n - r)
+                    * mp.gamma(n + nu + 1 - s - 1j * e)
+                    * mp.gamma(n + nu + 1 - 1j * t)
+                )
+                * ftab[n]
+            )
+        pref = (
+            mp.e ** (1j * e * k)
+            * (2 * e * k) ** (s - nu - r)
+            * 2 ** (-s)
+            * (1j) ** r
+            * mp.gamma(1 - s - 2j * ep)
+            * mp.gamma(r + 2 * nu + 2)
+            / (
+                mp.gamma(r + nu + 1 - s + 1j * e)
+                * mp.gamma(r + nu + 1 + 1j * t)
+                * mp.gamma(r + nu + 1 + s + 1j * e)
+            )
+        )
+        return pref * sum2 / sum1
+
+    def AnuP(self, nu: mp.mpc, ftab: dict[int, mp.mpc]) -> mp.mpc:
+        e, s = self.eps, self.s
+        return (
+            mp.e ** (-mp.pi * e / 2)
+            * mp.e ** (1j * mp.pi * (nu + 1 - s) / 2)
+            * 2 ** (-1 + s - 1j * e)
+            * mp.gamma(nu + 1 - s + 1j * e)
+            / mp.gamma(nu + 1 + s - 1j * e)
+            * mp.fsum(ftab.values())
+        )
+
+    def AnuM(self, nu: mp.mpc, ftab: dict[int, mp.mpc], nf: int = 15) -> mp.mpc:
+        e, s = self.eps, self.s
+        tot = mp.mpc(0)
+        for n in range(-nf, nf + 1):
+            tot += (-1) ** n * mp.rf(nu + 1 + s - 1j * e, n) / mp.rf(nu + 1 - s + 1j * e, n) * ftab[n]
+        return 2 ** (-1 - s + 1j * e) * mp.e ** (-1j * mp.pi * (nu + 1 + s) / 2) * mp.e ** (-mp.pi * e / 2) * tot
+
+    def Btrans(self, nu: mp.mpc, nf: int = 15, Nfrac: int = 25) -> mp.mpc:
+        ftab = self.fn_coeffs(nu, nf, Nfrac)
+        e, k, ep, s = self.eps, self.kappa, self.eps_p, self.s
+        return (e * k / self.omega) ** (2 * s) * mp.e ** (1j * k * ep * (1 + 2 * mp.log(k) / (1 + k))) * mp.fsum(ftab.values())
+
+    def Binc(self, nu: mp.mpc, r: int = -1, nf: int = 15, Nfrac: int = 25) -> mp.mpc:
+        e, s = self.eps, self.s
+        ftab = self.fn_coeffs(nu, nf, Nfrac)
+        knu = self.Knu(nu, r, nf, Nfrac, ftab)
+        knu_m = self.Knu(-nu - 1, r, nf, Nfrac)
+        bw = knu - 1j * mp.e ** (-1j * mp.pi * nu) * mp.sin(mp.pi * (nu - s + 1j * e)) / mp.sin(mp.pi * (nu + s - 1j * e)) * knu_m
+        return self.omega ** -1 * bw * self.AnuP(nu, ftab) * mp.e ** (-1j * (e * mp.log(e) - (1 - self.kappa) * e / 2))
+
+    def Bref(self, nu: mp.mpc, r: int = -1, nf: int = 15, Nfrac: int = 25) -> mp.mpc:
+        e, s = self.eps, self.s
+        ftab = self.fn_coeffs(nu, nf, Nfrac)
+        knu = self.Knu(nu, r, nf, Nfrac, ftab)
+        knu_m = self.Knu(-nu - 1, r, nf, Nfrac)
+        bw = knu + 1j * mp.e ** (1j * mp.pi * nu) * knu_m
+        return self.omega ** (-1 - 2 * s) * bw * self.AnuM(nu, ftab, nf) * mp.e ** (1j * (e * mp.log(e) - (1 - self.kappa) * e / 2))
+
 
 def richardson_derivative(fn, x: mp.mpc, h: float = 1e-6, dps: int = 50) -> mp.mpc:
     """4th-order centered Richardson extrapolation for complex derivative f'(x)."""
